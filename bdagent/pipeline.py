@@ -24,6 +24,16 @@ from .providers.serper_places import SerperPlacesProvider
 from .store import resolve_companies, upsert_candidate
 
 STAGES = ["discover", "research", "verify", "contacts", "qualify", "outreach"]
+DEMO_STAGES = ["discover", "verify_websites", "collect_evidence", "verify", "contacts", "qualify", "outreach"]
+DEMO_STAGE_DEPS = {
+    "discover": [],
+    "verify_websites": ["discover"],
+    "collect_evidence": ["verify_websites"],
+    "verify": ["collect_evidence"],
+    "contacts": ["verify"],
+    "qualify": ["contacts"],
+    "outreach": ["qualify"],
+}
 CANCEL: dict[str, threading.Event] = {}
 
 class Cancelled(Exception):
@@ -337,6 +347,9 @@ class Pipeline:
                 self.log(st, f"Stage '{st}' started")
                 getattr(self, "stage_" + st)()
                 self.set_stage(st, "done")
+                if st == "research":
+                    self.set_stage("verify_websites", "done")
+                    self.set_stage("collect_evidence", "done")
                 self.log(st, f"Stage '{st}' finished")
             self.db.x("UPDATE runs SET status='complete', updated_at=? WHERE id=?", (now(), self.run_id))
             self.log("run", "Run complete")
@@ -347,6 +360,46 @@ class Pipeline:
             self.db.x("UPDATE runs SET status='failed', error=?, updated_at=? WHERE id=?", (str(e)[:500], now(), self.run_id))
             self.log("run", f"Run failed: {e}. Completed work is checkpointed; resume to continue.", "error")
             self.db.audit("system", "run_failed", self.run_id, detail={"trace": traceback.format_exc()[-1500:]})
+        finally:
+            self.cancel.clear()
+
+    def check_stage_deps(self, stage: str) -> None:
+        if stage not in DEMO_STAGE_DEPS:
+            raise ValueError(f"Unknown stage '{stage}'")
+        res_done = self.stage_status("research") == "done"
+        for dep in DEMO_STAGE_DEPS[stage]:
+            dep_ok = (self.stage_status(dep) == "done") or (res_done and dep in ("verify_websites", "collect_evidence"))
+            if not dep_ok:
+                raise ValueError(f"Complete '{dep}' before running '{stage}'.")
+
+    def run_single_stage(self, stage: str) -> None:
+        """Execute one pipeline stage on demand with prerequisite and error checkpointing."""
+        self.check_stage_deps(stage)
+        self.db.x("UPDATE runs SET status='running', error=NULL, updated_at=? WHERE id=?", (now(), self.run_id))
+        try:
+            self.check()
+            self.set_stage(stage, "running")
+            self.log(stage, f"Stage '{stage}' started")
+            getattr(self, "stage_" + stage)()
+            self.set_stage(stage, "done")
+            if stage == "collect_evidence":
+                self.set_stage("research", "done")
+            self.log(stage, f"Stage '{stage}' finished")
+            all_done = all(
+                (self.stage_status(s) == "done") or (self.stage_status("research") == "done" and s in ("verify_websites", "collect_evidence"))
+                for s in DEMO_STAGES
+            )
+            final_st = "complete" if all_done else "ready"
+            self.db.x("UPDATE runs SET status=?, updated_at=? WHERE id=?", (final_st, now(), self.run_id))
+        except Cancelled:
+            self.set_stage(stage, "cancelled")
+            self.db.x("UPDATE runs SET status='cancelled', updated_at=? WHERE id=?", (now(), self.run_id))
+            self.log(stage, f"Stage '{stage}' cancelled", "warn")
+        except Exception as e:  # noqa
+            self.set_stage(stage, "failed", str(e)[:300])
+            self.db.x("UPDATE runs SET status='failed', error=?, updated_at=? WHERE id=?", (str(e)[:500], now(), self.run_id))
+            self.log(stage, f"Stage '{stage}' failed: {e}", "error")
+            self.db.audit("system", "stage_failed", self.run_id, detail={"stage": stage, "trace": traceback.format_exc()[-1200:]})
         finally:
             self.cancel.clear()
 
@@ -441,6 +494,51 @@ class Pipeline:
                             ORDER BY (b.website IS NOT NULL) DESC, (b.phone_norm IS NOT NULL) DESC, b.id""", (self.run_id,))
         return [dict(r) for r in rows[:cap]]
 
+    def stage_verify_websites(self):
+        targets = self.research_targets()
+        self.log("verify_websites", f"Verifying websites and domain identities for {len(targets)} businesses")
+        def work(b):
+            self.check()
+            try:
+                self.research_one(b, extract_content=False)
+                self.task_set("verify_web:" + b["id"], "verify_websites", "done")
+            except Cancelled:
+                raise
+            except Exception as e:  # noqa
+                self.task_set("verify_web:" + b["id"], "verify_websites", "failed", str(e)[:300])
+                self.log("verify_websites", f"{b['name']}: website check failed ({e})", "error", b["id"])
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            for f in as_completed([ex.submit(work, b) for b in targets]):
+                f.result()
+        if self._unverified_details:
+            n_uv = len(self._unverified_details)
+            self._mark_degraded(f"google_places details skipped/failed for {n_uv} business(es) due to quota or provider error")
+            self.log("verify_websites", f"DEGRADED: {n_uv} business(es) could not be checked via Google Place Details", "warn")
+
+    def stage_collect_evidence(self):
+        targets = self.research_targets()
+        self.log("collect_evidence", f"Extracting evidence and dated operational signals for {len(targets)} businesses")
+        def work(b):
+            self.check()
+            try:
+                fresh_b = dict(self.db.one("SELECT * FROM businesses WHERE id=?", (b["id"],)))
+                if fresh_b.get("website_status") == "validated" and fresh_b.get("website"):
+                    self.read_site(fresh_b, fresh_b["website"])
+                if fresh_b.get("website_status") == "validated" and self.deps.search:
+                    if verify.assess(valid_evidence_for(self.db, fresh_b["id"])).get("fresh_activity") is None:
+                        self._find_attributable_social_activity(fresh_b)
+                self.db.x("UPDATE run_businesses SET researched=1 WHERE run_id=? AND business_id=?", (self.run_id, b["id"]))
+                self.db.x("INSERT OR REPLACE INTO cache(key,value,ts) VALUES(?,?,?)", ("researched:" + b["id"], "1", now()))
+                self.task_set("evidence:" + b["id"], "collect_evidence", "done")
+            except Cancelled:
+                raise
+            except Exception as e:  # noqa
+                self.task_set("evidence:" + b["id"], "collect_evidence", "failed", str(e)[:300])
+                self.log("collect_evidence", f"{b['name']}: evidence extraction failed ({e})", "error", b["id"])
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            for f in as_completed([ex.submit(work, b) for b in targets]):
+                f.result()
+
     def stage_research(self):
         targets = self.research_targets()
         self.log("research", f"Researching {len(targets)} businesses (parallel workers; evidence only)")
@@ -478,7 +576,7 @@ class Pipeline:
     def ev(self, b, **kw):
         return add_evidence(self.db, business_id=b["id"], run_id=self.run_id, **kw)
 
-    def research_one(self, b):
+    def research_one(self, b, *, extract_content: bool = True):
         bid, d = b["id"], self.deps
         self.log("research", f"{b['name']}: checking operational status & collecting evidence", "info", bid)
         # (a) evidence from discovery sources
@@ -583,9 +681,10 @@ class Pipeline:
             seen_u.add(url)
             b = dict(self.db.one("SELECT * FROM businesses WHERE id=?", (bid,)))
             if b.get("website_status") == "validated" and b.get("website") and domain_of(b["website"]) == domain_of(url):
-                self.read_site(b, b["website"])
+                if extract_content:
+                    self.read_site(b, b["website"])
                 break
-            if self.validate_and_read_candidate(b, url, src_prov):
+            if self.validate_and_read_candidate(b, url, src_prov, extract_pages=extract_content):
                 break
         else:
             b = dict(self.db.one("SELECT * FROM businesses WHERE id=?", (bid,)))
@@ -593,7 +692,7 @@ class Pipeline:
                 self.log("research", f"{b['name']}: no validated official website found", "info", bid)
         # (e) For validated websites lacking fresh activity, run 1 attributable company-social search
         b = dict(self.db.one("SELECT * FROM businesses WHERE id=?", (bid,)))
-        if b.get("website_status") == "validated" and d.search:
+        if extract_content and b.get("website_status") == "validated" and d.search:
             if verify.assess(valid_evidence_for(self.db, bid)).get("fresh_activity") is None:
                 self._find_attributable_social_activity(b)
 
@@ -751,7 +850,7 @@ class Pipeline:
                             cands.append((u, sp.name))
         return cands
 
-    def validate_and_read_candidate(self, b, website: str, src_prov: str) -> bool:
+    def validate_and_read_candidate(self, b, website: str, src_prov: str, *, extract_pages: bool = True) -> bool:
         d = self.deps
         ok, reason, signals, pages = validate_website_candidate(b, website, fetch_fn=d.fetch, cfg=self.cfg)
         if not ok:
@@ -772,7 +871,8 @@ class Pipeline:
             "UPDATE businesses SET website=?, website_domain=?, website_status='validated', website_rejection_reason=NULL WHERE id=?",
             (home.url, dom, b["id"]),
         )
-        self._extract_pages(b, pages, dom, first_party=True)
+        if extract_pages:
+            self._extract_pages(b, pages, dom, first_party=True)
         return True
 
     def read_site(self, b, website):

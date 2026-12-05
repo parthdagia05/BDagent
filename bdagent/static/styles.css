@@ -499,15 +499,16 @@ tr.click:hover { background: var(--bg-hover); }
 
 /* Environment Separation */
 .env-switcher {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
-  padding: 3px; border-radius: 9px; background: var(--bg-input); border: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 4px; border-radius: 10px; background: var(--bg-input); border: 1px solid var(--border);
 }
 .env-tab {
   border: 1px solid transparent; background: transparent; color: var(--text-sec);
-  font: inherit; font-size: 11px; font-weight: 600; padding: 6px 6px; border-radius: 7px;
-  cursor: pointer; text-align: center; transition: all 0.14s ease; white-space: nowrap;
+  font: inherit; font-size: 11px; font-weight: 600; padding: 6px 8px; border-radius: 7px;
+  cursor: pointer; text-align: left; transition: all 0.14s ease; white-space: nowrap;
+  display: flex; align-items: center; justify-content: space-between;
 }
-.env-tab:hover { color: var(--text); }
+.env-tab:hover { color: var(--text); background: var(--bg-hover); }
 .env-tab.active-demo {
   background: var(--info-bg); border-color: var(--info-bd); color: var(--info);
 }
@@ -526,3 +527,26 @@ tr.click:hover { background: var(--bg-hover); }
 }
 .env-strip.demo { background: rgba(56, 189, 248, 0.055); }
 .env-strip.assessment { background: rgba(16, 185, 129, 0.055); }
+
+/* Demo Workspace Stage Deck */
+.stage-deck {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0;
+}
+@media (max-width: 1100px) { .stage-deck { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .stage-deck { grid-template-columns: 1fr; } }
+.stage-card {
+  background: var(--bg-input); border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+}
+.stage-card.is-done { border-color: var(--ok-bd); }
+.stage-card.is-running { border-color: var(--info-bd); background: rgba(56, 189, 248, 0.05); }
+.stage-card.is-failed { border-color: var(--bad-bd); }
+.stage-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.stage-num { font-size: 10.5px; color: var(--text-mute); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.stage-req { font-size: 11px; color: var(--text-mute); min-height: 16px; }
+.pipe-card {
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-card);
+  padding: 16px; display: flex; flex-direction: column; gap: 8px;
+}
+.pipe-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 960px) { .pipe-grid { grid-template-columns: 1fr; } }

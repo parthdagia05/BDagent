@@ -17,7 +17,8 @@ const State = {
   runs: [],
   runId: null,
   overviewScope: "all",
-  view: "overview",
+  view: initialEnv === "demo" ? "demo" : "overview",
+  demoTab: "discovered",
   lastEv: 0,
   evLog: [],
   timer: null,
@@ -32,6 +33,7 @@ const envParam = (hasQuery = false) => `${hasQuery ? "&" : "?"}env=${encodeURICo
 function switchEnvironment(targetEnv) {
   if (targetEnv !== "demo" && targetEnv !== "assessment") return;
   State.env = targetEnv;
+  State.view = targetEnv === "demo" ? "demo" : "overview";
   State.runId = null;
   State.runs = [];
   State.bizCache = [];
@@ -63,6 +65,7 @@ const SL = {
 };
 
 const NAV_MAIN = [
+  { id: "demo", label: "Demo Workspace", icon: "play", demoOnly: true },
   { id: "overview", label: "Overview", icon: "layout-dashboard" },
   { id: "runs", label: "Research Runs", icon: "radar" },
   { id: "businesses", label: "Businesses", icon: "building-2" },
@@ -72,12 +75,14 @@ const NAV_MAIN = [
 ];
 
 const NAV_MGMT = [
+  { id: "about", label: "How It Works", icon: "sparkles" },
   { id: "sources", label: "Data Sources", icon: "database" },
   { id: "reports", label: "Reports", icon: "file-spreadsheet" },
   { id: "settings", label: "Settings", icon: "sliders-horizontal" },
 ];
 
 const PAGE_META = {
+  demo: ["Delhi Demo Workspace", "Run and inspect every stage of the BD Agent interactively."],
   overview: ["Business Intelligence", "Find businesses worth reaching out to."],
   runs: ["Research Runs", "Start, monitor, or resume research runs."],
   live: ["Live Research", "Stage progress, provider errors, and incoming evidence."],
@@ -85,6 +90,7 @@ const PAGE_META = {
   contacts: ["Contacts", "Owners, managers, and contact channels found in evidence."],
   outreach: ["Outreach", "Review, edit, approve, and send test messages."],
   followups: ["Follow-ups", "Scheduled follow-ups, replies, and opt-outs."],
+  about: ["About & How It Works", "Architecture, pipeline stages, evidence attribution, and environment isolation."],
   sources: ["Data Sources", "Connected providers, quotas, and setup."],
   reports: ["Reports", "Export ranked leads to CSV or Google Sheets."],
   settings: ["Settings", "Scoring weights, test allowlist, and follow-up timing."],
@@ -206,13 +212,14 @@ function renderNav() {
   const sw = $("#envSwitcherSide");
   if (sw) {
     sw.innerHTML = `
-      <button class="env-tab ${isDemo ? "active-demo" : ""}" onclick="switchEnvironment('demo')">DEMO · DELHI</button>
-      <button class="env-tab ${!isDemo ? "active-assessment" : ""}" onclick="switchEnvironment('assessment')">ASSESSMENT</button>
+      <button class="env-tab ${isDemo ? "active-demo" : ""}" onclick="switchEnvironment('demo')"><span>DEMO · DELHI</span><span>${isDemo ? "●" : ""}</span></button>
+      <button class="env-tab ${!isDemo ? "active-assessment" : ""}" onclick="switchEnvironment('assessment')"><span>ASSESSMENT · HYDERABAD</span><span>${!isDemo ? "●" : ""}</span></button>
     `;
   }
 
   const activeRun = State.runs.find((r) => r.active);
   const itemHtml = (n) => {
+    if (n.demoOnly && !isDemo) return "";
     const isActive = State.view === n.id || (n.id === "runs" && State.view === "live");
     const badge = n.id === "runs" && activeRun ? `<span class="nav-badge">Live</span>` : "";
     return `<button class="nav-item ${isActive ? "active" : ""}" onclick="go('${n.id}')">${ic(n.icon)}<span>${n.label}</span>${badge}</button>`;
@@ -233,10 +240,10 @@ function renderNav() {
       ? `
         <div class="row" style="gap:10px">
           <span class="env-pill demo">DEMO · DELHI</span>
-          <span class="sec">Live Delhi demonstration · Draft-only outreach · Hyderabad assessment data locked &amp; isolated</span>
+          <span class="sec">Interactive Delhi demo workspace · Draft-only outreach · Hyderabad assessment data locked</span>
         </div>
         <div class="row" style="gap:6px">
-          <button class="btn btn-sm" onclick="switchEnvironment('assessment')">View Assessment · Hyderabad</button>
+          <button class="btn btn-sm" onclick="switchEnvironment('assessment')">Return to Assessment · Hyderabad</button>
           ${State.runId ? `<a class="btn btn-sm" href="/api/runs/${esc(State.runId)}/export.csv${envParam()}">${ic("download")} Export Delhi CSV</a>` : ""}
           <button class="btn btn-sm btn-danger" onclick="confirmResetDemo()">Reset Demo</button>
         </div>`
@@ -253,8 +260,9 @@ function renderNav() {
 
   const hasActiveRun = State.runId && State.runs.some((r) => r.id === State.runId);
   $("#topbarActions").innerHTML = `
+    <button class="btn btn-sm" onclick="go('about')">${ic("sparkles")} How It Works</button>
     ${hasActiveRun && State.view !== "live" ? `<button class="btn btn-sm" onclick="go('live')">${ic("radar")} Live Console</button>` : ""}
-    <button class="btn btn-primary" onclick="openNewResearchModal()">${ic("plus")} ${isDemo ? "New Delhi Demo Run" : "Start New Research"}</button>
+    <button class="btn btn-primary" onclick="openNewResearchModal()">${ic("plus")} ${isDemo ? "Start Delhi Demo Run" : "Start New Research"}</button>
   `;
 }
 
@@ -316,6 +324,11 @@ async function render() {
     renderNav();
     hydrateIcons();
 
+    if (State.view === "demo") {
+      await renderDemoWorkspace(m, false);
+      return;
+    }
+    if (State.view === "about") return await renderAbout(m);
     if (State.view === "overview") return await renderOverview(m);
     if (State.view === "runs") return await renderRuns(m);
     if (State.view === "sources") return await renderSources(m);
@@ -667,14 +680,20 @@ function openNewResearchModal() {
       </div>
       <div>
         <label class="card-sub" style="display:block;margin-bottom:5px">Locality (optional)</label>
-        <input id="nr_loc" class="full" value="${isDemo ? "Okhla" : ""}" placeholder="${isDemo ? "e.g. Okhla, Naraina, South Delhi" : "e.g. Kondapur, Madhapur"}">
+        <input id="nr_loc" class="full" value="${isDemo ? "South Delhi" : ""}" placeholder="${isDemo ? "e.g. South Delhi, Okhla, Naraina" : "e.g. Kondapur, Madhapur"}">
       </div>
+      ${isDemo ? `
+        <label class="row" style="font-size:12.5px;gap:8px;cursor:pointer">
+          <input type="checkbox" id="nr_step" checked>
+          <span>Run stage-by-stage interactively in Demo Workspace (do not auto-run stages)</span>
+        </label>
+        <div class="banner warn" style="margin:0"><b>Confirmation:</b> Starting a new Delhi demo run creates an isolated <code>DEMO · DELHI</code> dataset and never touches <code>ASSESSMENT · HYDERABAD</code>.</div>` : ""}
       <div id="nr_summary" class="banner info" style="margin:2px 0"></div>
       ${!p.google_places ? `<div class="banner" style="margin:0">Google Places key is not configured. Discovery will run using OpenStreetMap / Serper.</div>` : ""}
       <div id="nr_err"></div>
       <div class="between" style="margin-top:4px">
         <button class="btn" onclick="closeOverlays()">Cancel</button>
-        <button class="btn btn-primary" id="nr_go" onclick="submitNewRun()">${ic("play")} ${isDemo ? "Launch Delhi Demo" : "Start Research"}</button>
+        <button class="btn btn-primary" id="nr_go" onclick="submitNewRun()">${ic("play")} ${isDemo ? "Confirm & Create Delhi Demo Run" : "Start Research"}</button>
       </div>
     </div>`;
 
@@ -709,6 +728,8 @@ async function submitNewRun() {
   const btn = $("#nr_go");
   btn.disabled = true;
   $("#nr_err").innerHTML = "";
+  const isDemo = State.env === "demo";
+  const stepByStep = isDemo ? ($("#nr_step")?.checked ?? true) : false;
   try {
     const res = await api("/runs", {
       method: "POST",
@@ -716,13 +737,14 @@ async function submitNewRun() {
         industry_key: $("#nr_ind").value,
         city: $("#nr_city").value,
         locality: $("#nr_loc").value.trim() || null,
-        target: +$("#nr_tgt").value || (State.env === "demo" ? 12 : 50),
+        target: +$("#nr_tgt").value || (isDemo ? 12 : 50),
         environment: State.env,
+        auto_run: !stepByStep,
       },
     });
     closeOverlays();
-    toast(State.env === "demo" ? "Delhi demo run started" : "Assessment run started", "ok");
-    selectRunAndGo(res.id, "live");
+    toast(isDemo ? (stepByStep ? "Delhi demo run ready — click Discover Businesses to begin" : "Delhi demo run started") : "Assessment run started", "ok");
+    selectRunAndGo(res.id, isDemo ? "demo" : "live");
   } catch (e) {
     $("#nr_err").innerHTML = `<div class="banner err">${esc(e.message)}</div>`;
     btn.disabled = false;
@@ -1600,6 +1622,338 @@ async function renderSettings(m) {
         <div class="comp-row"><span>Test Recipients</span><b class="mono">${c.test_recipients.length ? esc(c.test_recipients.join(", ")) : "None (sending blocked)"}</b></div>
       </div>
     </div>`;
+}
+
+// ---------- 12. INTERACTIVE DELHI DEMO WORKSPACE (PHASE 2) ----------
+async function runDemoStage(stage, tabAfter) {
+  if (!State.runId) return;
+  try {
+    await api(`/runs/${State.runId}/stages/${encodeURIComponent(stage)}${envParam()}`, { method: "POST" });
+    if (tabAfter) State.demoTab = tabAfter;
+    toast(`Stage '${stage.replace(/_/g, " ")}' started`, "ok");
+    await renderDemoWorkspace($("#main"), false);
+  } catch (e) {
+    toast(e.message, "err");
+  }
+}
+
+async function renderDemoWorkspace(m, quiet) {
+  if (State.env !== "demo") {
+    switchEnvironment("demo");
+    return;
+  }
+  if (!State.runId) {
+    m.innerHTML = `
+      <div class="card empty">
+        <h3 class="card-title" style="margin-bottom:6px">No Active Delhi Demo Run</h3>
+        <p class="card-sub" style="margin-bottom:14px">Click <b>Start Delhi Demo Run</b> to create an isolated Delhi research run that you control stage by stage. Existing Hyderabad assessment data will remain locked.</p>
+        <div class="row" style="justify-content:center;gap:10px">
+          <button class="btn btn-primary" onclick="openNewResearchModal()">${ic("play")} Start Delhi Demo Run</button>
+          <button class="btn" onclick="switchEnvironment('assessment')">View Assessment · Hyderabad</button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  const [d, bizList, csList, msgs] = await Promise.all([
+    api(`/runs/${State.runId}?after=${State.lastEv}&env=demo`),
+    api(`/runs/${State.runId}/businesses?env=demo`),
+    api(`/runs/${State.runId}/contacts?env=demo`),
+    api(`/runs/${State.runId}/messages?env=demo`),
+  ]);
+  State.bizCache = bizList;
+  if (d.events.length) {
+    State.evLog = State.evLog.concat(d.events);
+    State.lastEv = d.events[d.events.length - 1].id;
+  }
+  const r = d.run, c = d.counters, st = d.stages || {}, deps = d.stage_deps || {};
+  const demoStages = d.demo_stages || ["discover", "verify_websites", "collect_evidence", "verify", "contacts", "qualify", "outreach"];
+  const doneCount = demoStages.filter((s) => st[s]?.status === "done").length;
+  const pct = Math.round((doneCount / demoStages.length) * 100);
+
+  const stageDone = (s) => st[s]?.status === "done";
+  const missingDep = (s) => (deps[s] || []).find((dep) => !stageDone(dep)) || null;
+
+  const STAGE_CARDS = [
+    {
+      num: "1", id: "discover", label: "Discover Businesses", tab: "discovered",
+      desc: "Search Delhi independent car workshops via OSM / Serper Places / Google Places.",
+      metric: `${c.businesses_discovered} businesses found`,
+    },
+    {
+      num: "2", id: "verify_websites", label: "Verify Websites", tab: "websites",
+      desc: "Verify domain ownership, reject directories/aggregators, check identity match.",
+      metric: `${c.validated_websites} accepted · ${c.rejected_website_candidates} rejected`,
+    },
+    {
+      num: "3", id: "collect_evidence", label: "Collect Evidence", tab: "evidence",
+      desc: "Extract dated service signals, quotes, and URLs into append-only evidence.",
+      metric: `${c.evidence_collected} evidence rows`,
+    },
+    {
+      num: "4", id: "verify", label: "Verify Business Activity", tab: "activity",
+      desc: "Score independence groups, P(live), and fresh operational activity <= 365 days.",
+      metric: `${c.verified_active ?? (c.states?.verified_active || 0)} verified active · ${c.fresh_activity_count} fresh`,
+    },
+    {
+      num: "5", id: "contacts", label: "Verify Contacts", tab: "contacts",
+      desc: "Classify phones, emails, WhatsApp as verified, inferred, or unverified directory.",
+      metric: `${c.verified_contacts} verified · ${c.inferred_contacts} inferred`,
+    },
+    {
+      num: "6", id: "qualify", label: "Qualify Leads", tab: "qualify",
+      desc: "Resolve duplicate companies, apply strict qualification gates, rank & score.",
+      metric: `${c.qualified} qualified · ${c.held_for_review} held`,
+    },
+    {
+      num: "7", id: "outreach", label: "Generate Outreach Drafts", tab: "outreach",
+      desc: "Prepare draft-only personalized outreach scripts. Never sends automatically.",
+      metric: `${c.drafted} drafts · 0 sent`,
+    },
+  ];
+
+  const exportReady = stageDone("qualify");
+  const wcs = d.website_candidates || [];
+  const evRows = d.evidence_rows || [];
+  const qualifiedRows = bizList.filter((b) => b.qualified);
+  const heldRows = bizList.filter((b) => !b.qualified);
+
+  const tabs = [
+    ["discovered", `Discovered (${bizList.length})`],
+    ["websites", `Websites (${wcs.length})`],
+    ["evidence", `Evidence (${evRows.length})`],
+    ["activity", `Activity (${bizList.filter((b) => b.state && b.state !== "discovered").length})`],
+    ["contacts", `Contacts (${csList.length})`],
+    ["qualify", `Qualification (${qualifiedRows.length} qual / ${heldRows.length} held)`],
+    ["outreach", `Drafts (${msgs.length})`],
+    ["logs", `Logs & Providers`],
+  ];
+
+  let tabBody = "";
+  if (State.demoTab === "discovered") {
+    tabBody = bizList.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>Business</th><th>Area / Address</th><th>Phone</th><th>Status</th></tr></thead>
+      <tbody>${bizList.slice(0, 30).map((b) => `<tr class="click" onclick="openBusinessDrawer('${esc(b.business_id)}','${esc(State.runId)}')">
+        <td><b>${esc(b.name)}</b></td>
+        <td class="sec">${esc(b.address || b.area || b.city)}</td>
+        <td class="mono">${esc(b.phone_norm || "-")}</td>
+        <td>${pill(b.state)}</td>
+      </tr>`).join("")}</tbody></table></div>` : `<div class="empty">Click <b>Discover Businesses</b> to populate real Delhi candidates.</div>`;
+  } else if (State.demoTab === "websites") {
+    tabBody = wcs.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>Business</th><th>Candidate Domain</th><th>Decision</th><th>Reason</th><th>Source</th></tr></thead>
+      <tbody>${wcs.map((w) => `<tr class="click" onclick="openBusinessDrawer('${esc(w.business_id)}','${esc(State.runId)}')">
+        <td><b>${esc(w.business_name)}</b></td>
+        <td class="mono">${esc(w.domain || w.url)}</td>
+        <td><span class="tag ${w.status === "validated" ? "verified" : "risk"}">${esc(w.status)}</span></td>
+        <td class="sec">${esc(w.reason)}</td>
+        <td class="mono mute">${esc(w.source_provider || "-")}</td>
+      </tr>`).join("")}</tbody></table></div>` : `<div class="empty">Run <b>Verify Websites</b> to inspect accepted vs rejected candidate domains.</div>`;
+  } else if (State.demoTab === "evidence") {
+    tabBody = evRows.length ? `<div class="list-rows">${evRows.map((e) => `
+      <div class="list-row clickable" onclick="openBusinessDrawer('${esc(e.business_id)}','${esc(State.runId)}')">
+        <div class="between">
+          <div><span class="tag ${e.polarity === "positive" ? "verified" : e.polarity === "negative" ? "risk" : "missing"}">${esc(e.polarity)}</span> <b>${esc(e.business_name)}</b> · ${esc(e.claim_type)}: <span class="sec">${esc(e.claim_value)}</span></div>
+          <span class="card-sub mono">${e.published_at ? "pub " + esc(e.published_at.slice(0, 10)) : "pub unknown"} · obs ${esc((e.observed_at || "").slice(0, 10))}</span>
+        </div>
+        <div class="card-sub mono" style="margin-top:3px">${esc(e.source_name)} (${esc(e.source_type)}) · group ${esc(e.independence_group)} · ${e.source_url ? esc(e.source_url) : "no URL"}</div>
+        ${e.quote ? `<div class="quote">"${esc(e.quote)}"</div>` : ""}
+      </div>`).join("")}</div>` : `<div class="empty">Run <b>Collect Evidence</b> to inspect source URLs, dates, excerpts, and attribution.</div>`;
+  } else if (State.demoTab === "activity") {
+    tabBody = bizList.length ? `<div class="list-rows">${bizList.filter((b) => b.state && b.state !== "discovered").slice(0, 30).map((b) => `
+      <div class="list-row clickable" onclick="openBusinessDrawer('${esc(b.business_id)}','${esc(State.runId)}')">
+        <div class="between">
+          <b>${esc(b.name)}</b>
+          <div class="row" style="gap:6px">${pill(b.state)}<span class="num mute">P(live) ${b.p_live ?? "-"}</span><span class="tag ${b.has_fresh_activity ? "verified" : "missing"}">${b.has_fresh_activity ? "Fresh activity <=365d" : "No fresh activity"}</span></div>
+        </div>
+        <div class="card-sub" style="margin-top:4px">Groups (${b.n_independent}): ${(b.independent_groups || []).join(", ") || "none"} · ${esc(b.qualification_reason || "pending qualification")}</div>
+      </div>`).join("")}</div>` : `<div class="empty">Run <b>Verify Business Activity</b> first.</div>`;
+  } else if (State.demoTab === "contacts") {
+    tabBody = csList.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>Business</th><th>Channel</th><th>Value</th><th>Trust Level</th><th>Attribution</th></tr></thead>
+      <tbody>${csList.map((c) => `<tr class="click" onclick="openBusinessDrawer('${esc(c.business_id)}','${esc(State.runId)}')">
+        <td><b>${esc(c.business_name)}</b></td>
+        <td><span class="pill s-drafted">${esc(c.channel)}</span></td>
+        <td class="mono">${esc(c.channel === "person" ? `${c.name || ""} ${c.designation || ""}` : c.value)}</td>
+        <td><span class="tag ${c.channel_verified || c.status === "verified" ? "verified" : c.status === "unverified_directory" ? "risk" : "estimated"}">${c.channel_verified || c.status === "verified" ? "verified" : c.status === "unverified_directory" ? "unverified" : "inferred"}</span></td>
+        <td class="sec">${esc(c.confidence_reason || c.attribution_type || c.status)}</td>
+      </tr>`).join("")}</tbody></table></div>` : `<div class="empty">Run <b>Verify Contacts</b> to classify channels.</div>`;
+  } else if (State.demoTab === "qualify") {
+    tabBody = bizList.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>Rank</th><th>Business</th><th>Score &amp; Priority</th><th>Outcome</th><th>Qualification / Exclusion Reason</th></tr></thead>
+      <tbody>${bizList.slice(0, 35).map((b) => `<tr class="click" onclick="openBusinessDrawer('${esc(b.business_id)}','${esc(State.runId)}')">
+        <td class="num"><b>${b.rank ?? "-"}</b></td>
+        <td><b>${esc(b.name)}</b><div class="card-sub">${esc(b.website || "(no validated website)")}</div></td>
+        <td><b class="num">${b.total ?? "-"}</b> ${b.priority ? pill(b.priority) : ""}</td>
+        <td><span class="tag ${b.qualified ? "verified" : "missing"}">${b.qualified ? "Qualified" : "Held / Excluded"}</span></td>
+        <td class="sec">${esc(b.qualification_reason || "Run Qualify Leads")}</td>
+      </tr>`).join("")}</tbody></table></div>` : `<div class="empty">Run <b>Qualify Leads</b> to rank and explain qualification decisions.</div>`;
+  } else if (State.demoTab === "outreach") {
+    tabBody = msgs.length ? `
+      <div class="banner info" style="margin-bottom:10px"><b>Draft-Only Safety:</b> ${msgs.length} outreach drafts prepared for qualified Delhi leads. <b>${msgs.filter((x) => x.sent_at).length} sent.</b></div>
+      <div class="list-rows">${msgs.slice(0, 12).map((x) => `
+        <div class="list-row clickable" onclick="State.outreach.bizId='${esc(x.business_id)}';State.outreach.msgId='${esc(x.id)}';go('outreach')">
+          <div class="between"><b>${esc(x.business_name)} · ${esc(x.channel)}${x.kind === "followup" ? ` #${x.sequence}` : ""}</b>${pill(x.status)}</div>
+          ${x.subject ? `<div class="sec" style="margin-top:3px"><b>Subject:</b> ${esc(x.subject)}</div>` : ""}
+          <div class="card-sub" style="margin-top:3px">${esc((x.body || "").slice(0, 180))}...</div>
+        </div>`).join("")}</div>` : `<div class="empty">Run <b>Generate Outreach Drafts</b> after qualification to preview drafts.</div>`;
+  } else {
+    const provs = d.provider_usage || [];
+    tabBody = `
+      ${provs.length ? `<div class="table-wrap" style="margin-bottom:12px"><table>
+        <thead><tr><th>Provider</th><th>Operation</th><th>OK</th><th>Calls / Units</th><th>Error</th></tr></thead>
+        <tbody>${provs.map((p) => `<tr><td><b>${esc(p.provider)}</b></td><td class="mono">${esc(p.op)}</td><td><span class="tag ${p.ok ? "verified" : "risk"}">${p.ok ? "ok" : "failed"}</span></td><td class="mono">${p.calls} / ${p.units}</td><td class="sec">${esc(p.error || "-")}</td></tr>`).join("")}</tbody>
+      </table></div>` : ""}
+      <div class="log-stream" id="demoLogBox">${State.evLog.slice(-60).map((e) => `<div class="log-row ${esc(e.level)}"><span class="log-ts">${esc(e.ts.slice(11, 19))}</span><span class="log-stg">[${esc(e.stage)}]</span><span>${esc(e.message)}</span></div>`).join("") || `<div class="mute">No stage events yet.</div>`}</div>`;
+  }
+
+  m.innerHTML = `
+    <div class="card" style="margin-bottom:14px">
+      <div class="between" style="margin-bottom:10px">
+        <div>
+          <div class="row" style="gap:8px">
+            <span class="env-pill demo">DEMO · DELHI</span>
+            <h2 style="margin:0;font-size:17px">${esc(r.city)}${r.locality ? ", " + esc(r.locality) : ""}</h2>
+            <span class="mono mute" style="font-size:12px">${esc(r.id)}</span>
+            ${pill(r.status)}
+            ${d.active ? `<span class="spin"></span>` : ""}
+          </div>
+          <div class="card-sub" style="margin-top:4px">${esc(r.sub_industry)} · Target ${r.target} · ${doneCount}/${demoStages.length} stages complete (${pct}%)</div>
+        </div>
+        <div class="row" style="gap:8px">
+          <button class="btn btn-primary btn-sm" onclick="openNewResearchModal()" ${d.active ? "disabled" : ""}>${ic("plus")} Start Delhi Demo Run</button>
+          <button class="btn btn-sm" onclick="switchEnvironment('assessment')">Back to Assessment · Hyderabad</button>
+          <button class="btn btn-sm btn-danger" onclick="confirmResetDemo()" ${d.active ? "disabled" : ""}>Reset Demo</button>
+        </div>
+      </div>
+      ${r.error ? `<div class="banner err"><b>Stage Error:</b> ${esc(r.error)}</div>` : ""}
+      ${c.degraded ? `<div class="banner warn"><b>Degraded Provider State:</b> ${esc(c.degraded_reason || "Provider quota exhausted.")} Remaining providers continued honestly without fabricated results.</div>` : ""}
+      <div class="progress-bar" style="margin-bottom:12px"><div style="width:${pct}%"></div></div>
+
+      <div class="stage-deck">
+        ${STAGE_CARDS.map((sc) => {
+          const cur = st[sc.id]?.status || (d.active && st[sc.id]?.status === "running" ? "running" : "pending");
+          const dep = missingDep(sc.id);
+          const blocked = Boolean(dep) || d.active;
+          const cardCls = cur === "done" ? "is-done" : cur === "running" ? "is-running" : cur === "failed" ? "is-failed" : "";
+          const reqTxt = d.active && cur === "running"
+            ? "Running stage..."
+            : dep ? `Requires: ${STAGE_CARDS.find((x) => x.id === dep)?.label || dep}`
+            : cur === "done" ? `Done · ${sc.metric}`
+            : `Ready · ${sc.metric}`;
+          return `
+            <div class="stage-card ${cardCls}">
+              <div>
+                <div class="stage-card-head">
+                  <span class="stage-num">Stage ${sc.num}</span>
+                  <span class="tag ${cur === "done" ? "verified" : cur === "running" ? "estimated" : cur === "failed" ? "risk" : "missing"}">${esc(cur)}</span>
+                </div>
+                <div style="font-weight:700;font-size:13.5px;margin:4px 0">${esc(sc.label)}</div>
+                <div class="card-sub">${esc(sc.desc)}</div>
+              </div>
+              <div>
+                <div class="stage-req" style="margin-bottom:6px">${esc(reqTxt)}</div>
+                <div class="row" style="gap:6px">
+                  <button class="btn btn-sm ${!blocked && cur !== "done" ? "btn-primary" : ""}" style="flex:1" onclick="runDemoStage('${sc.id}','${sc.tab}')" ${blocked ? "disabled" : ""}>
+                    ${cur === "done" ? "Re-run" : sc.label}
+                  </button>
+                  <button class="btn btn-sm" onclick="State.demoTab='${sc.tab}';renderDemoWorkspace($('#main'),false)">View</button>
+                </div>
+              </div>
+            </div>`;
+        }).join("")}
+        <div class="stage-card ${exportReady ? "is-done" : ""}">
+          <div>
+            <div class="stage-card-head">
+              <span class="stage-num">Stage 8</span>
+              <span class="tag ${exportReady ? "verified" : "missing"}">${exportReady ? "ready" : "blocked"}</span>
+            </div>
+            <div style="font-weight:700;font-size:13.5px;margin:4px 0">Export Delhi Leads</div>
+            <div class="card-sub">Download 15-column CSV scoped strictly to Delhi Demo (${c.qualified} qualified rows).</div>
+          </div>
+          <div>
+            <div class="stage-req" style="margin-bottom:6px">${exportReady ? `Ready · ${c.qualified} qualified Delhi rows` : "Requires: Qualify Leads"}</div>
+            <div class="row" style="gap:6px">
+              <a class="btn btn-sm ${exportReady ? "btn-primary" : ""}" style="flex:1;${exportReady ? "" : "pointer-events:none;opacity:0.4"}" href="/api/runs/${esc(State.runId)}/export.csv?env=demo">${ic("download")} Export Delhi Leads</a>
+              <button class="btn btn-sm" onclick="go('reports')">Preview</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="channel-tabs">
+        ${tabs.map(([id, lbl]) => `<button class="ch-tab ${State.demoTab === id ? "active" : ""}" onclick="State.demoTab='${id}';renderDemoWorkspace($('#main'),false)">${lbl}</button>`).join("")}
+      </div>
+      ${tabBody}
+    </div>
+  `;
+  hydrateIcons();
+  if (d.active) {
+    clearInterval(State.timer);
+    State.timer = setInterval(() => renderDemoWorkspace($("#main"), true), 1600);
+  }
+}
+
+// ---------- 13. ABOUT / HOW IT WORKS (PHASE 3) ----------
+async function renderAbout(m) {
+  const STAGES_DOC = [
+    ["1. Discovery", "OpenStreetMap Overpass/Nominatim, Serper Places, Google Places API", "Queries automotive repair categories across target city grid/localities; normalizes raw candidates into businesses + source_records.", "Discovered candidate rows with geo, phone, address, provider refs.", "Google Places HTTP 429 daily quota; Overpass server timeouts.", "Identity Resolution & Website Verification read source_records and phone/domain seeds."],
+    ["2. Identity Resolution", "bdagent/store.py (pre + post enrichment)", "Prevents the same garage from ranking twice using strict match rules (shared phone + name/geo, shared validated domain, geo proximity); flags ambiguous pairs as needs_duplicate_review.", "Canonical company_id mappings, duplicate_branch links, review clusters.", "Over-aggressive merging is blocked when owners differ or shared domains are directories.", "Qualification excludes duplicate branches while preserving canonical slots."],
+    ["3. Website Verification", "bdagent/pipeline.py + bdagent/normalize.py", "Checks candidate URLs against 40+ directory/aggregator domains, social profiles, and search mirrors; fetches HTML and checks brand, city, and phone alignment.", "Validated official first-party URLs vs rejected website_candidates with explicit reasons.", "Unreachable sites, JS SPAs blocking text, conflicting phones, redirect traps.", "Evidence Collection only treats validated domains as first_party_site."],
+    ["4. Evidence Collection", "bdagent/fetcher.py + bdagent/extract.py + Gemini LLM", "Extracts rule-based workshop service categories, phone/email/WhatsApp, dated updates, and optional Gemini structured claims into append-only SQLite evidence.", "Immutable evidence rows tagged with independence_group, polarity, published_at, quote, lineage.", "SQLite evidence_no_update/delete triggers block silent mutation; brochure sites may lack dates.", "Activity Verification and Contact Validation compute purely over valid_evidence_for()."],
+    ["5. Activity Verification", "bdagent/verify.py", "Evaluates independence groups (excluding directory-aggregate inflation), checks dated operational updates <= 365 days, and computes P(live) / P(closed).", "verified_active, likely_active, needs_review, likely_closed, or rejected with exact reason.", "Stale >365d activity, brand-comparison SEO guides, appointment calendar widgets.", "Qualification requires state == 'verified_active' and non-null fresh_activity."],
+    ["6. Contact Validation", "bdagent/contacts.py", "Classifies channels into first_party verified, verified_listing (provider API), directory unverified, or inferred; filters out directory operator emails.", "Ranked contacts table with channel_verified flag and attribution_type.", "Directory-only scraped emails/phones are downgraded to unverified_directory.", "Qualification requires a non-directory usable channel; Scoring awards verified channels higher points."],
+    ["7. Qualification Gate", "bdagent/pipeline.py (stage_qualify)", "Applies hard gates: canonical company, non-OEM/non-chain, verified_active, <=365d fresh activity, valid contact channel, credible workshop work, no contradiction.", "qualified (0/1) and explicit human-readable qualification_reason / exclusion reason.", "Zero padding: runs below target report exact shortfall honestly.", "Prioritisation & Export include only qualified ranked companies."],
+    ["8. Prioritisation", "bdagent/scoring.py + bdagent/tags.py", "Scores Suitability (35%), Feasibility (25%), Contact Accessibility (20%), Confidence (20%) with High/Medium/Low priority and rule tags.", "Transparent component breakdowns and feature/risk tags per business.", "Weights are uncalibrated initial assumptions until outreach outcomes are labelled.", "Outreach Drafting selects qualified leads in rank order."],
+    ["9. Outreach Drafting", "bdagent/outreach.py + bdagent/sender.py", "Generates grounded 5-touch outreach drafts (email + LinkedIn/WhatsApp) using only observed facts; never sends without explicit human approval & TEST_RECIPIENTS.", "Draft messages (status='drafted', sent_at=NULL) ready for review.", "Unapproved or non-allowlisted sends raise SendRefused (HTTP 403).", "Export embeds opening drafts into the 15-column assessment sheet."],
+    ["10. Scoped Export", "bdagent/export.py + bdagent/sheets.py", "Exports 15-column CSV or Google Sheets via Desktop OAuth (user consent, no service-account key needed), verifying environment & city match.", "Environment-specific CSV or Google Sheet tab (e.g. Demo - Delhi vs Hyderabad).", "Missing OAuth consent falls back cleanly to CSV export.", "Final deliverable for evaluator/BD handoff."],
+  ];
+
+  m.innerHTML = `
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title" style="font-size:17px">Human Archive · BD Research Agent</h2>
+          <div class="card-sub">Evidence-backed B2B discovery, identity verification, qualification, and draft-only outreach</div>
+        </div>
+        <div class="row" style="gap:8px">
+          <button class="btn btn-primary btn-sm" onclick="switchEnvironment('demo')">Open Delhi Demo</button>
+          <button class="btn btn-sm" onclick="switchEnvironment('assessment')">Open Hyderabad Assessment</button>
+        </div>
+      </div>
+      <div class="grid g-2">
+        <div class="score-box">
+          <span class="stage-num">What We Built</span>
+          <p class="sec" style="margin:6px 0 0">An end-to-end BD research pipeline that discovers local businesses, rejects directories and duplicate listings, extracts dated operational proof into an append-only SQLite ledger, validates first-party contacts, enforces strict qualification gates without padding, and drafts personalized outreach.</p>
+        </div>
+        <div class="score-box">
+          <span class="stage-num">Why It Solves a Real Problem</span>
+          <p class="sec" style="margin:6px 0 0">Scraping business names from Maps or Justdial is trivial, but results in dead shops, duplicate branches, OEM franchises, and scraped directory contacts. Separating verified active prospects with real operational work from unverified listings requires strict attribution and independent corroboration.</p>
+        </div>
+      </div>
+      <div class="banner info" style="margin-top:12px">
+        <b>Strict Environment Isolation:</b> <code>ASSESSMENT · HYDERABAD</code> (locked research record) and <code>DEMO · DELHI</code> (interactive showcase) are separated across database <code>environment</code> &amp; <code>city</code> columns, API query guards, company deduplication scope, and CSV/Sheets exports.
+      </div>
+    </div>
+
+    <div class="pipe-grid">
+      ${STAGES_DOC.map(([title, prov, what, prod, fail, next]) => `
+        <div class="pipe-card">
+          <div class="between">
+            <h3 class="card-title">${esc(title)}</h3>
+            <span class="tag verified" style="max-width:55%;overflow:hidden;text-overflow:ellipsis">${esc(prov)}</span>
+          </div>
+          <div style="font-size:12px"><b class="sec">What it does:</b> <span class="sec">${esc(what)}</span></div>
+          <div style="font-size:12px"><b class="sec">Produces:</b> <span class="sec">${esc(prod)}</span></div>
+          <div style="font-size:12px"><b class="sec">Failure / edge modes:</b> <span class="sec">${esc(fail)}</span></div>
+          <div style="font-size:12px"><b class="sec">Feeds next stage:</b> <span class="sec">${esc(next)}</span></div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+  hydrateIcons();
 }
 
 // Interactive Global Search & Keyboard Shortcut

@@ -11,7 +11,7 @@ from .config import Settings, load_industries, QUOTAS
 from .db import Database, now, new_id, rows
 from .evidence import add_evidence, evidence_for
 from .explain import why_above
-from .pipeline import CANCEL, Deps, Pipeline, STAGES
+from .pipeline import CANCEL, DEMO_STAGES, DEMO_STAGE_DEPS, Deps, Pipeline, STAGES
 
 settings = Settings()
 db = Database(settings.db_path)
@@ -72,6 +72,12 @@ class RunIn(BaseModel):
     research_cap: int | None = None
     weights: dict | None = None
     environment: str = "assessment"
+    auto_run: bool = True
+
+
+def _make_pipeline(run_id: str) -> Pipeline:
+    ind = INDUSTRIES[json.loads(db.one("SELECT params_json p FROM runs WHERE id=?", (run_id,))["p"])["industry_key"]]
+    return Pipeline(db, run_id, Deps.default(settings, ind), INDUSTRIES)
 
 def _start(run_id: str):
     if run_id in _threads and _threads[run_id].is_alive():
@@ -106,23 +112,26 @@ def create_run(body: RunIn):
     if env == "assessment" and body.city in DEMO_CITIES:
         raise HTTPException(400, "Delhi runs must use the demo environment.")
     rid = new_id("run")
+    init_status = "queued" if body.auto_run else "ready"
     db.x("INSERT INTO runs(id,industry,sub_industry,city,locality,target,params_json,status,created_at,updated_at,environment) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
          (rid, ind["industry"], ind["sub_industry"], body.city, body.locality, body.target,
-          json.dumps(body.model_dump()), "queued", now(), now(), env))
+          json.dumps(body.model_dump()), init_status, now(), now(), env))
     db.audit("human", "run_created", rid, detail=body.model_dump())
-    _start(rid)
-    return {"id": rid, "environment": env}
+    if body.auto_run:
+        _start(rid)
+    return {"id": rid, "environment": env, "status": init_status}
 
 
 class DemoStartIn(BaseModel):
-    locality: str | None = "Okhla"
+    locality: str | None = "South Delhi"
     target: int = 12
     industry_key: str = "car_garage"
+    auto_run: bool = False
 
 
 @app.post("/api/demo/start")
 def start_demo_run(body: DemoStartIn = DemoStartIn()):
-    """Launch a fresh Delhi demo run strictly isolated from Hyderabad assessment data."""
+    """Create a fresh Delhi demo run strictly isolated from Hyderabad assessment data (step-by-step by default)."""
     return create_run(RunIn(
         industry_key=body.industry_key,
         city="Delhi",
@@ -130,7 +139,29 @@ def start_demo_run(body: DemoStartIn = DemoStartIn()):
         target=max(1, min(body.target, 30)),
         research_cap=max(body.target * 2, 20),
         environment="demo",
+        auto_run=body.auto_run,
     ))
+
+
+@app.post("/api/runs/{rid}/stages/{stage}")
+def run_stage(rid: str, stage: str, env: str | None = None, sync: bool = False):
+    """Run one workflow stage with strict dependency checking and concurrency locking."""
+    _assert_run_env(rid, env)
+    if rid in _threads and _threads[rid].is_alive():
+        raise HTTPException(409, "Another pipeline stage is already running for this run.")
+    p = _make_pipeline(rid)
+    try:
+        p.check_stage_deps(stage)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.audit("human", "stage_triggered", rid, detail={"stage": stage, "env": env})
+    if sync:
+        p.run_single_stage(stage)
+        return {"ok": True, "stage": stage, "status": db.one("SELECT status FROM runs WHERE id=?", (rid,))["status"]}
+    t = threading.Thread(target=p.run_single_stage, args=(stage,), daemon=True, name=f"stage-{rid}-{stage}")
+    _threads[rid] = t
+    t.start()
+    return {"ok": True, "stage": stage, "status": "running"}
 
 
 @app.post("/api/demo/reset")
@@ -372,8 +403,26 @@ def counters(rid):
 def run_status(rid: str, after: int = 0, env: str | None = None):
     r = _assert_run_env(rid, env)
     ev = rows(db.q("SELECT id,ts,stage,level,message,business_id FROM events WHERE run_id=? AND id>? ORDER BY id LIMIT 300", (rid, after)))
-    return dict(run=dict(r), stages={s["stage"]: dict(s) for s in db.q("SELECT * FROM run_stages WHERE run_id=?", (rid,))},
-                stage_order=STAGES, counters=counters(rid), events=ev,
+    st_map = {s["stage"]: dict(s) for s in db.q("SELECT * FROM run_stages WHERE run_id=?", (rid,))}
+    if st_map.get("research", {}).get("status") == "done":
+        st_map.setdefault("verify_websites", {"stage": "verify_websites", "status": "done"})
+        st_map.setdefault("collect_evidence", {"stage": "collect_evidence", "status": "done"})
+    wc = rows(db.q("""SELECT wc.*, b.name business_name
+                      FROM website_candidates wc JOIN businesses b ON b.id=wc.business_id
+                      WHERE wc.business_id IN (SELECT business_id FROM run_businesses WHERE run_id=?)
+                      ORDER BY wc.id DESC LIMIT 60""", (rid,)))
+    ev_rows = rows(db.q("""SELECT e.id, e.business_id, b.name business_name, e.source_name, e.source_url, e.source_type,
+                                  e.claim_type, e.claim_value, e.quote, e.published_at, e.observed_at,
+                                  e.independence_group, e.polarity, e.confidence, e.lineage
+                           FROM evidence e JOIN businesses b ON b.id=e.business_id
+                           WHERE e.business_id IN (SELECT business_id FROM run_businesses WHERE run_id=?)
+                           ORDER BY e.observed_at DESC, e.id DESC LIMIT 50""", (rid,)))
+    usage_rows = rows(db.q("""SELECT provider, op, ok, COUNT(*) calls, SUM(units) units, MAX(error) error
+                              FROM provider_usage WHERE run_id=? GROUP BY provider, op, ok ORDER BY provider, op""", (rid,)))
+    return dict(run=dict(r), stages=st_map,
+                stage_order=STAGES, demo_stages=DEMO_STAGES, stage_deps=DEMO_STAGE_DEPS,
+                counters=counters(rid), events=ev, website_candidates=wc, evidence_rows=ev_rows,
+                provider_usage=usage_rows,
                 failed_tasks=rows(db.q("SELECT task_key,error,stage FROM run_tasks WHERE run_id=? AND status='failed' LIMIT 50", (rid,))),
                 active=bool(rid in _threads and _threads[rid].is_alive()))
 
