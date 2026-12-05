@@ -1,0 +1,24 @@
+{
+  "key": "cnc_fabrication",
+  "industry": "Industrial Manufacturing",
+  "sub_industry": "CNC machining, precision engineering and metal fabrication shops",
+  "business_noun": "machine shop",
+  "osm_filters": ["[\"craft\"=\"metal_construction\"]", "[\"industrial\"=\"machine_shop\"]", "[\"industrial\"=\"engineering\"]", "[\"man_made\"=\"works\"]"],
+  "google_queries": ["cnc machining job work", "metal fabrication workshop", "precision engineering works"],
+  "search_templates": ["{name} {area} cnc machining", "{name} {area} fabrication works"],
+  "category_keywords": ["cnc", "vmc", "lathe", "machining", "fabrication", "welding", "sheet metal", "turning", "milling", "engineering works"],
+  "wrong_category_keywords": ["trading only", "steel dealer", "scrap"],
+  "chain_names": ["l&t", "bhel", "tata", "godrej", "mahindra"],
+  "task_categories": {
+    "CNC turning and VMC milling": ["cnc", "vmc", "turning", "milling", "machining", "job work"],
+    "Welding and structural fabrication": ["welding", "tig", "mig", "arc", "fabrication", "truss"],
+    "Sheet metal cutting and bending": ["sheet metal", "laser cutting", "bending", "press brake", "shearing"],
+    "Tooling, fixture and assembly": ["jig", "fixture", "die", "mould", "assembly", "inspection"],
+    "Grinding and surface finishing": ["grinding", "polishing", "powder coating", "deburring"]
+  },
+  "grid_step_deg": 0.12,
+  "cities": {
+    "Hyderabad": {"areas": ["Hyderabad, Telangana"]},
+    "Delhi NCR": {"areas": ["Delhi", "Gurugram, Haryana", "Noida, Uttar Pradesh", "Faridabad, Haryana", "Ghaziabad, Uttar Pradesh"]}
+  }
+}

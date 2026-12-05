@@ -1,0 +1,29 @@
+{
+  "key": "car_garage",
+  "industry": "Repair and Servicing",
+  "sub_industry": "Independent multi-brand car garages and workshops",
+  "business_noun": "garage",
+  "osm_filters": ["[\"shop\"=\"car_repair\"]", "[\"amenity\"=\"car_repair\"]"],
+  "google_queries": ["car repair", "multi brand car workshop", "car garage", "car denting painting"],
+  "search_templates": ["{name} {area} car workshop", "{name} {area} garage contact"],
+  "category_keywords": ["car repair", "car service", "garage", "workshop", "mechanic", "automobile", "multi-brand", "multibrand", "car care"],
+  "wrong_category_keywords": ["car wash only", "showroom", "used cars for sale", "insurance"],
+  "chain_names": ["maruti suzuki", "maruti", "arena", "nexa", "hyundai", "tata motors", "mahindra", "toyota", "honda", "kia ", "mg motor", "skoda", "volkswagen", "renault", "nissan", "ford ", "bosch car service", "gomechanic", "carnation", "mahindra first choice", "mytvs", "my tvs", "myturn", "car2go", "autoplus", "bike&car", "zoomcar", "cars24", "spinny", "carbonmotors", "pitstop", "authorised", "authorized"],
+  "task_categories": {
+    "Engine diagnostics and repair": ["engine", "diagnostic", "overhaul", "tuneup", "tune-up", "scanner", "ecu"],
+    "Brake and suspension repair": ["brake", "suspension", "shock absorber", "steering"],
+    "AC service and repair": ["a/c", "air conditioning", " ac ", "ac service", "ac repair", "compressor"],
+    "Electrical and electronics": ["electrical", "wiring", "battery", "alternator", "starter motor"],
+    "Denting and painting": ["denting", "painting", "dent", "body shop", "bodywork", "paint"],
+    "Clutch and transmission": ["clutch", "gearbox", "transmission"],
+    "Wheel alignment and tyres": ["alignment", "balancing", "tyre", "tire", "wheel"],
+    "Periodic service and oil change": ["periodic service", "oil change", "general service", "full service", "car service"],
+    "Detailing and polishing": ["detailing", "polish", "ceramic", "interior cleaning"]
+  },
+  "grid_step_deg": 0.12,
+  "cities": {
+    "Hyderabad": {"areas": ["Hyderabad, Telangana"]},
+    "Delhi": {"areas": ["Delhi"]},
+    "Delhi NCR": {"areas": ["Delhi", "Gurugram, Haryana", "Noida, Uttar Pradesh", "Faridabad, Haryana", "Ghaziabad, Uttar Pradesh"]}
+  }
+}

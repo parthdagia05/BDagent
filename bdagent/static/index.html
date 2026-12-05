@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Human Archive · BD Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" defer></script>
+</head>
+<body>
+  <div class="app-frame">
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar">
+        <div class="ws-header">
+          <div style="min-width:0;flex:1">
+            <div class="ws-title">Human Archive</div>
+            <div class="ws-sub">Business Development</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="nav-group-label">Environment</div>
+          <div class="env-switcher" id="envSwitcherSide"></div>
+        </div>
+
+        <div class="search-box">
+          <span data-ic="search"></span>
+          <input id="globalSearch" placeholder="Search businesses..." autocomplete="off">
+          <span class="kbd-hint">⌘K</span>
+          <div id="searchPop" class="search-pop"></div>
+        </div>
+
+        <div>
+          <div class="nav-group-label">Main</div>
+          <nav class="nav-list" id="navMain"></nav>
+        </div>
+
+        <div>
+          <div class="nav-group-label">Workspace</div>
+          <nav class="nav-list" id="navMgmt"></nav>
+        </div>
+
+        <div class="sidebar-spacer"></div>
+
+        <div class="run-picker-side">
+          <label for="runsel">Selected Run</label>
+          <select id="runsel" class="full"></select>
+        </div>
+
+        <div class="profile-footer">
+          <div class="avatar" id="avatarInitials">HA</div>
+          <div style="min-width:0;flex:1">
+            <div class="ws-title" id="senderLabel" style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Partnerships</div>
+            <div class="ws-sub" id="mailerBadge">Local outbox</div>
+          </div>
+          <button class="btn btn-sm" onclick="go('settings')" title="Settings" style="padding:5px 7px">
+            <span data-ic="settings"></span>
+          </button>
+        </div>
+      </aside>
+
+      <div class="main-wrap">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button class="mobile-menu-btn" id="menuBtn" onclick="toggleSidebar()" aria-label="Toggle menu">
+              <span data-ic="menu"></span>
+            </button>
+            <div>
+              <h1 class="page-title" id="pageTitle">Business Intelligence</h1>
+              <p class="page-sub" id="pageSub">Find businesses worth reaching out to.</p>
+            </div>
+          </div>
+          <div class="topbar-actions" id="topbarActions"></div>
+        </header>
+        <div class="env-strip" id="envStrip"></div>
+
+        <main class="content" id="main"></main>
+      </div>
+    </div>
+  </div>
+
+  <div class="backdrop" id="backdrop" onclick="closeOverlays()"></div>
+  <aside id="drawer" aria-label="Business profile"></aside>
+  <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+  <div id="toasts" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

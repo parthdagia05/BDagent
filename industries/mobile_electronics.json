@@ -1,0 +1,24 @@
+{
+  "key": "mobile_electronics",
+  "industry": "Electronics Repair",
+  "sub_industry": "Mobile phone, laptop and electronics repair labs",
+  "business_noun": "repair lab",
+  "osm_filters": ["[\"shop\"=\"mobile_phone\"]", "[\"shop\"=\"electronics\"]", "[\"craft\"=\"electronics_repair\"]"],
+  "google_queries": ["mobile repair center", "laptop chip level repair", "electronics repair shop"],
+  "search_templates": ["{name} {area} mobile repair", "{name} {area} laptop repair"],
+  "category_keywords": ["repair", "service center", "chip level", "motherboard", "screen replacement", "electronics", "laptop", "mobile"],
+  "wrong_category_keywords": ["sim card only", "recharge only", "accessories only"],
+  "chain_names": ["apple", "samsung", "xiaomi", "mi service", "vivo", "oppo", "oneplus", "realme", "cashify", "yaantra"],
+  "task_categories": {
+    "Micro-soldering and chip-level PCB work": ["micro soldering", "chip level", "ic", "bga", "motherboard", "logic board", "pcb"],
+    "Screen and display replacement": ["screen", "display", "oled", "lcd", "glass replacement"],
+    "Battery and charging port repair": ["battery", "charging port", "connector", "dc jack"],
+    "Diagnostics and firmware recovery": ["diagnostics", "multimeter", "oscilloscope", "firmware", "recovery"],
+    "Appliance and audio electronics": ["amplifier", "power supply", "inverter", "television", "led tv"]
+  },
+  "grid_step_deg": 0.12,
+  "cities": {
+    "Hyderabad": {"areas": ["Hyderabad, Telangana"]},
+    "Delhi NCR": {"areas": ["Delhi", "Gurugram, Haryana", "Noida, Uttar Pradesh", "Faridabad, Haryana", "Ghaziabad, Uttar Pradesh"]}
+  }
+}

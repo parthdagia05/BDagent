@@ -1,0 +1,25 @@
+{
+  "key": "two_wheeler_ev",
+  "industry": "Repair and Servicing",
+  "sub_industry": "Two-wheeler and EV servicing workshops",
+  "business_noun": "two-wheeler workshop",
+  "osm_filters": ["[\"shop\"=\"motorcycle_repair\"]", "[\"shop\"=\"motorcycle\"]", "[\"amenity\"=\"motorcycle_repair\"]"],
+  "google_queries": ["two wheeler repair", "bike service center", "ev scooter repair workshop"],
+  "search_templates": ["{name} {area} bike workshop", "{name} {area} two wheeler service"],
+  "category_keywords": ["two wheeler", "motorcycle", "bike service", "bike repair", "scooter", "ev service", "electric scooter", "workshop"],
+  "wrong_category_keywords": ["helmet only", "accessories only", "showroom only", "insurance"],
+  "chain_names": ["honda", "hero", "tvs", "bajaj", "yamaha", "suzuki", "royal enfield", "ola electric", "ather", "chetak"],
+  "task_categories": {
+    "Engine and drivetrain servicing": ["engine", "clutch", "chain", "sprocket", "gearbox", "carburetor"],
+    "EV battery and motor diagnostics": ["battery", "bms", "controller", "hub motor", "charger", "ev"],
+    "Brake and suspension work": ["brake", "disc", "fork", "suspension", "shock"],
+    "Electrical and wiring": ["electrical", "wiring", "starter", "headlight", "ecu"],
+    "Tyre and wheel service": ["tyre", "tire", "puncture", "wheel", "rim"],
+    "Periodic maintenance": ["oil change", "general service", "periodic service", "washing"]
+  },
+  "grid_step_deg": 0.12,
+  "cities": {
+    "Hyderabad": {"areas": ["Hyderabad, Telangana"]},
+    "Delhi NCR": {"areas": ["Delhi", "Gurugram, Haryana", "Noida, Uttar Pradesh", "Faridabad, Haryana", "Ghaziabad, Uttar Pradesh"]}
+  }
+}

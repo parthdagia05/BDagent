@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+httpx
+pydantic
+beautifulsoup4
+rapidfuzz
+pytest
+gspread
+google-auth
+google-auth-oauthlib

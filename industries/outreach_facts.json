@@ -1,0 +1,10 @@
+{
+  "company": "Human Archive",
+  "what_we_do": "Human Archive records first-person video of skilled, hands-on work, which is used to help train AI and robotics systems.",
+  "deployment": "a short on-site deployment where a few of your technicians wear a lightweight head-mounted camera while doing their normal repair work",
+  "normal_work": "Your day-to-day work continues as usual.",
+  "compensation": "You are compensated for the hours that are recorded.",
+  "consent_line": "We would walk you through how worker consent and data handling work before anything is recorded.",
+  "opt_out_line": "If this is not relevant, just reply STOP and we will not contact you again.",
+  "forbidden_patterns": ["₹", "rs\\.?\\s?\\d", "inr", "\\$\\s?\\d", "per hour", "/hr", "guarantee", "\\d+\\s?%"]
+}
